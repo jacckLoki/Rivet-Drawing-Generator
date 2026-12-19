@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rivet Drawing Generator</title>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#6b7385;--line:#d9dde5;--acc:#e8870e;--acc2:#c66f00;--ok:#1b8a4b;--bad:#c0392b;--peach:#fdd6b1}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--ink);color:#fff;padding:14px 24px;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:20px}
+  header span{color:#b9c0d0;font-size:13px}
+  main{max-width:1500px;margin:0 auto;padding:18px 24px 40px;display:grid;gap:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card h2{margin:0 0 10px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
+  label{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+  input,select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid #f5c27a;border-color:var(--acc)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;padding:7px 13px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.pri{background:var(--acc);border-color:var(--acc2);color:#fff;font-weight:bold}
+  button.pri:hover{background:var(--acc2)}
+  button.sm{padding:3px 8px;font-size:12px}
+  .tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;width:100%;min-width:1180px}
+  th{background:var(--peach);font-size:11px;text-transform:uppercase;letter-spacing:.03em;padding:6px 5px;text-align:center;white-space:nowrap;border-bottom:1px solid var(--line)}
+  td{padding:3px;border-bottom:1px solid #eceef3}
+  td input,td select{padding:5px 6px;border-radius:4px;border-color:transparent;background:#fafbfc}
+  td input:hover,td select:hover{border-color:var(--line)}
+  tr.sel td{background:#fff4e3}
+  tr.bad td input{background:#fde8e6}
+  td.n{width:34px;text-align:center;color:var(--mut);cursor:pointer;font-weight:bold}
+  td.num input{text-align:center}
+  .split{display:grid;grid-template-columns:minmax(300px,1fr) minmax(360px,640px);gap:18px;align-items:start}
+  @media(max-width:1000px){.split{grid-template-columns:1fr}}
+  #prev{border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px}
+  #prev svg{display:block;width:100%;height:auto}
+  .msg{font-size:13px;margin:6px 0}
+  .warn{color:#9a6200;background:#fff4d6;border:1px solid #f0d28a;border-radius:6px;padding:5px 8px;margin:4px 0}
+  .err{color:var(--bad);background:#fde8e6;border:1px solid #f0b4ad;border-radius:6px;padding:5px 8px;margin:4px 0}
+  .ok{color:var(--ok)}
+  .hint{color:var(--mut);font-size:12px}
+  #pastebox{display:none;margin-top:10px}
+  textarea{min-height:110px;font-family:Consolas,monospace;font-size:12px}
+  .chk{display:flex;gap:14px;align-items:center;font-size:13px}
+  .chk label{display:inline;text-transform:none;font-size:13px;color:var(--ink);margin:0}
+  .chk input{width:auto}
+  code{background:#eef0f5;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rivet Drawing Generator</h1>
+  <span>Piano-series rivets &middot; Metal strip (curved SR) &amp; Terminal (flat) &middot; PDF / DXF / SVG &middot; works offline</span>
+</header>
+<main>
+
+<section class="card">
+  <h2>1 &nbsp;Common details (same for every drawing)</h2>
+  <div class="grid" id="settings"></div>
+</section>
+
+<section class="card">
+  <h2>2 &nbsp;Rivet data &mdash; one row per rivet</h2>
+  <div class="row" style="margin-bottom:10px">
+    <button class="pri" id="bAdd">+ Add row</button>
+    <button id="bDup">Duplicate selected</button>
+    <button id="bDel">Delete selected</button>
+    <button id="bPaste">Paste from Excel&hellip;</button>
+    <button id="bCsvIn">Import CSV&hellip;</button>
+    <button id="bCsvOut">Export CSV</button>
+    <button id="bClear">Clear all</button>
+    <input type="file" id="fCsv" accept=".csv,.txt,.tsv" style="display:none">
+    <span class="hint">All sizes in mm. Click the row number to select it. Leave <b>Drawing No.</b> empty to auto-number (01, 02&hellip;). SR and &theta; are filled automatically from the standard table &mdash; type a value only to override.</span>
+  </div>
+  <div id="pastebox">
+    <div class="hint" style="margin-bottom:4px">Copy rows from Excel/Sheets and paste here. Column order: <code>Type | Name | Item Code | D | T | d | L | S&frac12; | S&frac14;</code> (Type = <i>metal</i> or <i>terminal</i>). A header row is detected automatically.</div>
+    <textarea id="pasteTa" placeholder="metal&#9;Metal Strip Rivet&#9;165127&#9;3&#9;0.8&#9;1.5&#9;1.5&#9;0.2&#9;0.15"></textarea>
+    <div class="row" style="margin-top:6px"><button class="pri" id="bPasteOk">Add these rows</button><button id="bPasteX">Cancel</button><span id="pasteMsg" class="hint"></span></div>
+  </div>
+  <div class="tw"><table id="tbl"><thead><tr>
+    <th>#</th><th>Type</th><th>Drawing name</th><th>Item code</th><th>Drawing no.</th>
+    <th>D<br>head &Oslash;</th><th>T<br>head thick.</th><th>d<br>shank &Oslash;</th><th>L<br>shank len.</th><th>S&frac12;<br>layer @&frac12;</th><th>S&frac14;<br>layer @&frac14;</th>
+    <th>d tolerance</th><th>SR (opt.)</th><th>&theta;&deg; (opt.)</th>
+  </tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="card">
+  <h2>3 &nbsp;Preview &amp; download</h2>
+  <div class="split">
+    <div>
+      <div id="msgs"></div>
+      <div class="row" style="margin:6px 0 14px">
+        <button class="pri" id="dPdf">Download PDF</button>
+        <button class="pri" id="dDxf">Download DXF</button>
+        <button id="dSvg">Download SVG</button>
+        <span class="hint">for the selected row</span>
+      </div>
+      <h2 style="margin-top:18px">All rows</h2>
+      <div class="chk" style="margin-bottom:8px">
+        <span>Formats:</span>
+        <span><input type="checkbox" id="fPdf" checked> <label for="fPdf">PDF</label></span>
+        <span><input type="checkbox" id="fDxf" checked> <label for="fDxf">DXF</label></span>
+        <span><input type="checkbox" id="fSvg"> <label for="fSvg">SVG</label></span>
+      </div>
+      <div class="row">
+        <button class="pri" id="dZip">Download ALL as ZIP</button>
+        <button id="dPdfAll">One combined PDF (all rows)</button>
+      </div>
+      <p class="hint" style="margin-top:14px">
+        <b>PDF / SVG</b> open and edit in Adobe Illustrator (live text, named layers).<br>
+        <b>DXF</b> (R12) opens in AutoCAD, DraftSight, LibreCAD, Illustrator etc. It uses the same letter-width page layout as the PDF, in mm, with the rivet shown enlarged.<br>
+        Curves of the dome and silver layer are drawn exaggerated for clarity (not to scale).
+      </p>
+    </div>
+    <div id="prev"></div>
+  </div>
+</section>
+</main>
+
+<script>
+/* ===================== Rivet drawing core (no dependencies) ===================== */
+const PT = 25.4 / 72;                       // 1 pt in mm (DXF is written in mm on the same letter-width page)
+const BLACK = [0, 0, 0], RED = [1, 0, 0], GREEN = [0, 1, 0], PEACH = [0.992, 0.839, 0.694];
+const DASH_C = [66.345, 13.269, 13.269, 13.269], DASH_S = [26.538, 5.308];
+
+/* Helvetica / Arial advance widths (1/1000 em), ASCII 32..126 */
+const W_REG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const W_SPECIAL = { '±': 584, '°': 400, '½': 834, '¼': 834, '—': 1000, 'Ø': 778, '×': 584 };
+const cw = ch => { const c = ch.charCodeAt(0); return (c >= 32 && c <= 126) ? W_REG[c - 32] : (W_SPECIAL[ch] || 556); };
+const textW = (s, size) => { let w = 0; for (const ch of s) w += (ch === 'θ' ? 560 : cw(ch)) * size / 1000; return w; };
+const num = v => { const r = Math.round(v * 1000) / 1000; return (Object.is(r, -0) ? 0 : r).toString(); };
+const fmtN = v => { const r = Math.round(v * 1000) / 1000; return String(r); };
+
+/* ------------------------------ scene ------------------------------ */
+class Scene {
+  constructor() { this.p = []; this.H = 800; }
+  line(a, b, layer, col = BLACK, w = 0.992, dash = null) { this.p.push({ t: 'path', seg: [['M', a], ['L', b]], layer, col, w, dash, fill: null }); }
+  path(seg, layer, col = BLACK, w = 0.992, dash = null, fill = null) { this.p.push({ t: 'path', seg, layer, col, w, dash, fill }); }
+  circle(c, r, layer, col = BLACK, w = 0.992, dash = null) { this.p.push({ t: 'circle', c, r, layer, col, w, dash }); }
+  rect(x, y, wd, h, layer, fill = null, col = [0.45, 0.45, 0.45], w = 0.5) { this.p.push({ t: 'rect', x, y, wd, h, layer, fill, col, w }); }
+  text(str, x, y, size, layer = 'Text', rot = 0, anchor = 'start', bold = false, fill = BLACK) { this.p.push({ t: 'text', str, x, y, size, rot, anchor, bold, fill, layer }); }
+  arrow(tip, u) {
+    const L = 6.06, W = 3.37, N = 4.84; let [ux, uy] = u; const n = Math.hypot(ux, uy); ux /= n; uy /= n; const px = -uy, py = ux;
+    const bx = tip[0] - L * ux, by = tip[1] - L * uy, nx = tip[0] - N * ux, ny = tip[1] - N * uy;
+    this.p.push({ t: 'poly', pts: [tip, [bx + W * px, by + W * py], [nx, ny], [bx - W * px, by - W * py]], layer: 'Dimensions', fill: GREEN, col: GREEN, w: 0.709 });
+  }
+}
+
+/* ------------------------------ helpers ------------------------------ */
+const SR_TABLE = [[2.5, '4-6'], [3, '6-8'], [3.5, '6-8'], [4, '8-10'], [4.5, '8-10'], [5, '10-15'], [5.5, '10-15'], [6, '15-20'], [6.5, '20-25'], [7, '20-25'], [8, '20-25']];
+function srLookup(D) { let r = SR_TABLE[0][1]; for (const [d, s] of SR_TABLE) if (D >= d - 1e-9) r = s; return r; }
+function srMid(txt) { const m = String(txt).match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)/); if (m) return (parseFloat(m[1]) + parseFloat(m[2])) / 2; const v = parseFloat(txt); return isFinite(v) ? v : null; }
+function thetaRule(T, L) { return T < L ? 9 : (T <= 1.1 * L ? 11 : 13); }
+function thetaRuleText(T, L) { return T < L ? 'T < L' : (T <= 1.1 * L ? 'L <= T <= 1.1L' : 'T > 1.1L'); }
+function bis(f, lo, hi) { if (f(lo) * f(hi) > 0) return hi * 0.97; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2; }
+
+function hatchLines(poly, sign, start, step) {
+  const out = [], fv = p => p[0] - sign * p[1]; let mn = Infinity, mx = -Infinity;
+  for (const p of poly) { const v = fv(p); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+  const n0 = Math.ceil((start - mx) / step), n1 = Math.floor((start - mn) / step);
+  for (let n = n0; n <= n1; n++) {
+    const c = start - n * step, pts = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], fp = fv(p) - c, fq = fv(q) - c;
+      if ((fp < 0 && fq > 0) || (fp > 0 && fq < 0)) { const t = fp / (fp - fq); pts.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    pts.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i + 1 < pts.length; i += 2) if (Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) > 0.5) out.push([pts[i], pts[i + 1]]);
+  }
+  return out;
+}
+
+/* ------------------------- row -> parameters ------------------------- */
+function normalizeRow(row, S, index) {
+  const f = v => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : NaN; };
+  const type = row.type === 'flat' ? 'flat' : 'dome';
+  const D = f(row.D), T = f(row.T), d = f(row.d), L = f(row.L), S2 = f(row.S2), S4 = f(row.S4);
+  const warn = [];
+  for (const [k, v] of [['D', D], ['T', T], ['d', d], ['L', L], ['S1/2', S2], ['S1/4', S4]]) if (!(v > 0)) warn.push(`${k} is missing or not a number`);
+  if (warn.length) return { error: warn };
+  if (d >= D) warn.push('Shank diameter d should be smaller than head diameter D');
+  if (S2 >= T) warn.push('Layer thickness S1/2 is not smaller than head thickness T');
+  if (S4 > S2) warn.push('S1/4 is larger than S1/2 - the layer boundary will be drawn convex');
+  const thetaAuto = thetaRule(T, L), thetaOv = f(row.theta), theta = thetaOv > 0 ? thetaOv : thetaAuto;
+  const srAuto = srLookup(D), srTxt = (String(row.SR || '').trim()) || srAuto;
+  const srMm = srMid(srTxt) || srMid(srAuto);
+  const name = (String(row.name || '').trim()) || (type === 'dome' ? 'Metal Strip Rivet' : 'Terminal Rivet');
+  const dno = (String(row.dno || '').trim()) || String(index + 1).padStart(2, '0');
+  return {
+    warn, type, name, code: String(row.code || '').trim(), dno, D, T, d, L, S2, S4, theta, thetaOv: thetaOv > 0, thetaRuleTxt: thetaRuleText(T, L),
+    SRtxt: type === 'dome' ? srTxt : 'Flat', SRgeo: srMm, SRauto: !(String(row.SR || '').trim()),
+    size: `${fmtN(D)} x ${fmtN(T)} / ${fmtN(d)} x ${fmtN(L)}`,
+    told: String(row.told || '').trim() || S.told, tolD: S.tolD, tolT: S.tolT, tolL: S.tolL, tolS: S.tolS, tolSR: type === 'dome' ? S.tolSR : '—', tolTheta: S.tolTheta || '±2°',
+    app: S.app, material: S.material, surface: S.surface, scale: S.scale, date: S.date, drawn: S.drawn, checked: S.checked,
+    fileBase: `${(String(row.code || '').trim() || 'rivet' + (index + 1)).replace(/[^\w.\-]+/g, '_')}_${type === 'dome' ? 'Metal_Strip_Rivet' : 'Terminal_Rivet'}`
+  };
+}
+
+/* ------------------------------ the drawing ------------------------------ */
+function buildScene(P) {
+  const dome = P.type === 'dome', CX = 288.66;
+  const K = Math.min(75, Math.max(15, 150 / P.D)), RH = P.D / 2 * K, RS = P.d / 2 * K, TH = P.theta * Math.PI / 180;
+  const YT = 216, Y0 = 362, YB = Y0 + P.T * K, YS = YB + P.L * K;
+  const xr0 = RH - (YB - Y0) * Math.tan(TH);                       // half width of the top of the head
+  /* metal strip rivet: dome and layer boundary are drawn exaggerated so the curves are clearly visible */
+  const sTop = 0.22 * P.T * K, SR = dome ? (xr0 * xr0 + sTop * sTop) / (2 * sTop) : (P.SRgeo || 7) * K;
+  let T0 = P.S2 * K, TQ = P.S4 * K, kqOverride = null;
+  if (dome) { T0 = 0.60 * P.T * K; const r = Math.min(0.95, Math.max(0.5, P.S4 / P.S2)); let a = (1 - r) * T0 / (RS * RS); a = Math.min(a, 0.88 * T0 / (xr0 * xr0)); kqOverride = 2 * a; }
+  const d = new Scene();
+  const bl = [CX - RH, YB], br = [CX + RH, YB], sx = Math.sin(TH), sy = Math.cos(TH);
+  const side = (t, sg) => sg < 0 ? [CX - RH + t * sx, YB - t * sy] : [CX + RH - t * sx, YB - t * sy];
+  const Cy = Y0 + SR;
+  const ytop = dome ? (x => Cy - Math.sqrt(Math.max(0, SR * SR - (x - CX) ** 2))) : (x => Y0);
+  const tc = dome ? bis(t => { const p = side(t, -1); return (p[0] - CX) ** 2 + (p[1] - Cy) ** 2 - SR * SR; }, 0, (YB - Y0) / sy + 30) : (YB - Y0) / sy;
+  const cl = side(tc, -1), cr = side(tc, 1), fil = 3.0, pls = side(tc - fil, -1), prs = side(tc - fil, 1);
+  let plt, prt, topseg, phc = 0;
+  if (dome) {
+    phc = Math.asin((CX - cl[0]) / SR); const ph1 = phc - fil / SR;
+    plt = [CX - SR * Math.sin(ph1), Cy - SR * Math.cos(ph1)]; prt = [CX + SR * Math.sin(ph1), plt[1]];
+    topseg = [['A', CX, Cy, SR, -Math.PI / 2 - ph1, -Math.PI / 2 + ph1]];
+  } else { plt = [cl[0] + fil, Y0]; prt = [cr[0] - fil, Y0]; topseg = [['L', prt]]; }
+  d.path([['M', [CX - RS, YS]], ['L', [CX - RS, YB]], ['L', bl], ['L', pls], ['Q', cl, plt], ...topseg, ['Q', cr, prs], ['L', br], ['L', [CX + RS, YB]], ['L', [CX + RS, YS]], ['Z']], 'Outline');
+
+  /* silver / copper boundary: thickness T0 at 1/2 (centre) and TQ at 1/4 (x = d/2) */
+  const kq = kqOverride !== null ? kqOverride : (T0 - TQ) * 2 / (RS * RS), ci = dome ? kq - 1 / SR : kq;
+  let yint, Ri = 0, sg = 1, cyi = 0, flatInt = Math.abs(ci) < 1e-7;
+  if (flatInt) yint = x => Y0 + T0;
+  else { Ri = Math.max(1 / Math.abs(ci), RH * 1.05); sg = ci > 0 ? 1 : -1; cyi = Y0 + T0 - sg * Ri; yint = x => cyi + sg * Math.sqrt(Math.max(0, Ri * Ri - (x - CX) ** 2)); }
+  const ti = bis(t => { const p = side(t, -1); return p[1] - yint(p[0]); }, 0, tc);
+  const xil = side(ti, -1)[0], xir = side(ti, 1)[0], yie = side(ti, -1)[1];
+  let iarc;
+  if (flatInt) { d.line([xil, yie], [xir, yie], 'Outline', BLACK, 0.51); iarc = [[CX, Y0 + T0], [xir, yie]]; }
+  else {
+    const phe = Math.asin(Math.min(1, (CX - xil) / Ri)), Pn = p => [CX + Ri * Math.sin(p), cyi + sg * Ri * Math.cos(p)];
+    const a0 = sg > 0 ? Math.PI / 2 + phe : -phe - Math.PI / 2, a1 = sg > 0 ? Math.PI / 2 - phe : phe - Math.PI / 2;
+    d.path([['M', Pn(-phe)], ['A', CX, cyi, Ri, a0, a1]], 'Outline', BLACK, 0.51);
+    iarc = []; for (let i = 0; i <= 40; i++) iarc.push(Pn(phe * i / 40));
+  }
+  const cu = [...iarc, br, [CX + RS, YB], [CX + RS, YS], [CX, YS]];
+  let ag;
+  if (dome) { const top = []; for (let i = 40; i >= 0; i--) { const p = phc * i / 40; top.push([CX + SR * Math.sin(p), Cy - SR * Math.cos(p)]); } ag = [...iarc, cr, ...top]; }
+  else ag = [...iarc, cr, [CX, Y0]];
+  for (const [a, b] of hatchLines(cu, +1, -148.30, 9.29)) d.line(a, b, 'Hatch', BLACK, 0.25);
+  for (const [a, b] of hatchLines(ag, -1, 846.38, 4.0)) d.line(a, b, 'Hatch', BLACK, 0.25);
+
+  /* centre lines + top view */
+  const e = RH + 27;
+  d.line([CX - e, YT], [CX + e, YT], 'Centerlines', RED, 0.368, DASH_C);
+  d.line([CX, YT + RH + 18], [CX, YT - RH - 18], 'Centerlines', RED, 0.368, DASH_C);
+  d.line([CX, YS + 18], [CX, Y0 - 8], 'Centerlines', RED, 0.368, DASH_C);
+  d.circle([CX, YT], RH, 'Outline'); d.circle([CX, YT], RS, 'Outline', BLACK, 0.51, DASH_S);
+  const u = [Math.cos(40 * Math.PI / 180), -Math.sin(40 * Math.PI / 180)], nn = [-0.643, -0.766];
+  const A = [CX - RH * u[0], YT - RH * u[1]], B = [CX + RH * u[0], YT + RH * u[1]], E = [CX + (RH + 63) * u[0], YT + (RH + 63) * u[1]];
+  d.line([A[0] + 6.06 * u[0], A[1] + 6.06 * u[1]], E, 'Dimensions', GREEN, 0.709); d.arrow(A, [-u[0], -u[1]]); d.arrow(B, u);
+  d.text('D', CX + (RH + 4) * u[0] + 3 * nn[0], YT + (RH + 4) * u[1] + 3 * nn[1], 15, 'Dimensions', 40);
+
+  /* side-view dimensions */
+  const G = (a, b) => d.line(a, b, 'Dimensions', GREEN, 0.709);
+  const xd = CX - RH - 38.8, xe = xd - 5.37;
+  G([CX - RH - 3.6, YB], [xe, YB]); G([cl[0] + 0.66, Y0], [xe, Y0]); G([xd, Y0 + 4.3], [xd, YB - 4.6]);
+  d.arrow([xd, Y0], [0, -1]); d.arrow([xd, YB], [0, 1]); d.text('T', xd - 10.3, (Y0 + YB) / 2 + textW('T', 15) / 2, 15, 'Dimensions', 90);
+  const ym = (YB + YS) / 2;
+  G([CX - RS - 3.6, YS], [xe, YS]); G([xd, YB + 3.6], [xd, ym - 8.5]); G([xd, ym + 8.5], [xd, YS - 4.3]);
+  d.arrow([xd, YB], [0, -1]); d.arrow([xd, YS], [0, 1]); d.text('L', xd + 5.0, ym + textW('L', 15) / 2, 15, 'Dimensions', 90);
+  const yd = YS + 38.8;
+  G([CX - RS, YS + 3.6], [CX - RS, YS + 44.2]); G([CX + RS, YS + 3.6], [CX + RS, YS + 44.2]); G([CX - RS + 3.84, yd], [CX + RS - 3.84, yd]);
+  d.arrow([CX - RS, yd], [-1, 0]); d.arrow([CX + RS, yd], [1, 0]); d.text('d', CX, yd - 3.7, 15, 'Dimensions', 0, 'middle');
+  for (const [xs, lab] of [[CX, 'S½'], [CX - RS, 'S¼']]) {
+    const yt = ytop(xs), yi = yint(xs);
+    G([xs, yt - 4.1], [xs, yt - 15.5]); G([xs, yi + 4.4], [xs, yi + 15.5]); d.arrow([xs, yt], [0, 1]); d.arrow([xs, yi], [0, -1]);
+    d.text(lab, xs, yt - 20, 15, 'Dimensions', 0, 'middle');
+  }
+  /* theta */
+  const V = [br[0], YB], r = 60.4, sn = sx, cs = sy;
+  d.line(V, [V[0], YB - 71.65], 'Outline', BLACK, 0.51); d.line(V, [V[0] - 71.65 / cs * sn, YB - 71.65], 'Outline', BLACK, 0.51);
+  G([V[0], YB - 68.07], [V[0], YB - 55.0]); G([V[0] - 55 * sn, V[1] - 55 * cs], [V[0] - 70 * sn, V[1] - 70 * cs]);
+  const dg = x => x * Math.PI / 180, pa = a => [V[0] + r * Math.cos(a), V[1] - r * Math.sin(a)];
+  d.path([['M', pa(dg(75.3))], ['A', V[0], V[1], r, -dg(75.3), -dg(114)]], 'Dimensions', GREEN, 0.709);
+  d.arrow(pa(dg(90)), [-1, 0]); const a99 = dg(90 + P.theta); d.arrow(pa(a99), [Math.sin(a99), Math.cos(a99)]);
+  d.text('θ', V[0] - 5.2, YB - 64.7, 14, 'Dimensions', 0, 'middle');
+  if (dome) {
+    const xt = CX - 0.8 * RH, yt = ytop(xt), tail = [xt - 36, yt - 34];
+    d.line(tail, [xt - 3.5 * 0.69, yt - 3.5 * 0.72], 'Dimensions', GREEN, 0.709); d.arrow([xt, yt], [0.69, 0.72]); d.text('SR', tail[0] - 3, tail[1] - 2, 15, 'Dimensions', 0, 'end');
+  }
+
+  /* title block */
+  const x0 = 20, W = 572, GR = [0.4, 0.4, 0.4];
+  const tcell = (xa, xb, ya, yb, label, value = '', vs = 11.5, bold = false) => {
+    d.rect(xa, ya, xb - xa, yb - ya, 'Title', null, BLACK, 0.75); d.text(label, xa + 4, ya + 8.5, 6.5, 'Title', 0, 'start', false, GR);
+    if (value) d.text(value, xa + 4, yb - 6.5, vs, 'Title', 0, 'start', bold);
+  };
+  const y1 = 20, y2 = 56, y3 = 84, y4 = 112;
+  tcell(x0, 300, y1, y2, 'DRAWING NAME', P.name, 17, true); tcell(300, x0 + W, y1, y2, 'APPLICATION', P.app, 11.5);
+  let xs = [x0, 115, 225, 395, x0 + W];
+  [['DRAWING NO.', P.dno], ['ITEM CODE', P.code], ['SIZE (D x T / d x L)', P.size], ['MATERIAL', P.material]].forEach(([l, v], i) => tcell(xs[i], xs[i + 1], y2, y3, l, v));
+  xs = [x0, 80, 145, 265, 360, 460, 540, x0 + W];
+  [['UNIT', 'mm'], ['SCALE', P.scale], ['SURFACE', P.surface], ['DATE', P.date], ['DRAWN BY', P.drawn], ['CHECKED BY', P.checked], ['REV.', '']].forEach(([l, v], i) => tcell(xs[i], xs[i + 1], y3, y4, l, v));
+
+  /* data table */
+  const top = YS + 92, TXT = [0.2, 0.2, 0.2];
+  const cols = [null, ['Head', 'Diameter', '(D)'], ['Head', 'Thickness', '(T)'], ['Silver Layer', 'Thickness at ½', '(S½)'], ['Silver Layer', 'Thickness at ¼', '(S¼)'], ['Shank', 'Diameter', '(d)'], ['Shank', 'Length', '(L)'], ['Spherical', 'Radius', '(SR)'], ['Angle', 'θ(°)']];
+  const wts = [100, 56, 56, 70, 70, 56, 56, 58, 50], tot = wts.reduce((a, b) => a + b, 0), X = [20]; for (const v of wts) X.push(X[X.length - 1] + v * 572 / tot);
+  const HH = 43, RHh = 22;
+  d.text('Contact rivet dimension and tolerance', 20, top - 6, 10, 'Table', 0, 'start', false, TXT);
+  const cell = (c, r, lines, fill = null, hdr = false, fs = 8.5) => {
+    const xa = X[c], xb = X[c + 1], ya = hdr ? top : top + HH + r * RHh, yb = hdr ? top + HH : top + HH + (r + 1) * RHh;
+    d.rect(xa, ya, xb - xa, yb - ya, 'Table', fill);
+    if (!lines || !lines.length) return; if (typeof lines === 'string') lines = [lines];
+    const lead = fs * 1.55, yt = (ya + yb) / 2 - (lines.length - 1) * lead / 2 + fs * 0.35;
+    lines.forEach((t, i) => d.text(t, (xa + xb) / 2, yt + i * lead, fs, 'Table', 0, 'middle', false, TXT));
+  };
+  cols.forEach((h, c) => cell(c, 0, h || '', PEACH, true, 7.8));
+  cell(0, 0, 'Dimension (mm)'); cell(0, 1, 'Tolerance (mm)');
+  const dim = [fmtN(P.D), fmtN(P.T), fmtN(P.S2), fmtN(P.S4), fmtN(P.d), fmtN(P.L), P.SRtxt, P.theta + '°'];
+  const tol = [P.tolD, P.tolT, P.tolS, P.tolS, P.told, P.tolL, P.tolSR, P.tolTheta];
+  for (let i = 0; i < 8; i++) { cell(i + 1, 0, dim[i], null, false, dim[i].length < 7 ? 8.5 : 8); cell(i + 1, 1, tol[i], null, false, tol[i].length < 7 ? 8.2 : 7.4); }
+  let y = top + HH + 2 * RHh + 13;
+  const notes = ['S½ = silver layer thickness at the ½ position (centre of head).   S¼ = silver layer thickness at the ¼ position (in line with shank dia. d).',
+    P.thetaOv ? `θ as specified: ${P.theta}° ${P.tolTheta}.` : `θ per catalog rule (${P.thetaRuleTxt}): ${P.theta}° ${P.tolTheta}.`];
+  if (dome) notes.push('Dome and silver layer curves are drawn exaggerated for clarity (not to scale).');
+  if (dome) notes.push(P.SRauto ? `SR per standard table: head dia. ${fmtN(P.D)} gives spherical radius ${P.SRtxt} mm (tol. ${P.tolSR}).` : `SR as specified: ${P.SRtxt} mm (tol. ${P.tolSR}).`);
+  for (const t of notes) { d.text(t, 20, y, 7.5, 'Table', 0, 'start', false, TXT); y += 10; }
+  d.H = Math.round(y + 14);
+  return d;
+}
+
+/* ------------------------------ PDF writer ------------------------------ */
+const LAYER_ORDER = ['Outline', 'Hatch', 'Centerlines', 'Dimensions', 'Text', 'Title', 'Table'];
+const WINANSI = { '±': 0xB1, '°': 0xB0, '½': 0xBD, '¼': 0xBC, '—': 0x97, 'Ø': 0xD8, '×': 0xD7 };
+function pdfStr(s) { let o = ''; for (const ch of s) { const c = ch.charCodeAt(0); const b = c < 128 ? c : (WINANSI[ch] || 63); const g = String.fromCharCode(b); o += (g === '(' || g === ')' || g === '\\') ? '\\' + g : g; } return o; }
+function arcBez(cx, cy, r, a0, a1, H) {
+  const tot = a1 - a0, n = Math.max(1, Math.ceil(Math.abs(tot) / (Math.PI / 2) - 1e-9)), dd = tot / n, k = 4 / 3 * Math.tan(dd / 4); let s = '';
+  for (let i = 0; i < n; i++) {
+    const a = a0 + i * dd, b = a + dd, p0 = [cx + r * Math.cos(a), cy + r * Math.sin(a)], p3 = [cx + r * Math.cos(b), cy + r * Math.sin(b)];
+    const c1 = [p0[0] - k * r * Math.sin(a), p0[1] + k * r * Math.cos(a)], c2 = [p3[0] + k * r * Math.sin(b), p3[1] - k * r * Math.cos(b)];
+    s += `${num(c1[0])} ${num(H - c1[1])} ${num(c2[0])} ${num(H - c2[1])} ${num(p3[0])} ${num(H - p3[1])} c `;
+  }
+  return s;
+}
+function segEnd(g, cur) { if (g[0] === 'A') return [g[1] + g[3] * Math.cos(g[5]), g[2] + g[3] * Math.sin(g[5])]; if (g[0] === 'Q') return g[2]; if (g[0] === 'C') return g[3]; return g[1] || cur; }
+function pdfPath(seg, H) {
+  let s = '', cur = null;
+  for (const g of seg) {
+    if (g[0] === 'M') { s += `${num(g[1][0])} ${num(H - g[1][1])} m `; cur = g[1]; }
+    else if (g[0] === 'L') { s += `${num(g[1][0])} ${num(H - g[1][1])} l `; cur = g[1]; }
+    else if (g[0] === 'Q') { const q1 = g[1], q2 = g[2], c1 = [cur[0] + 2 / 3 * (q1[0] - cur[0]), cur[1] + 2 / 3 * (q1[1] - cur[1])], c2 = [q2[0] + 2 / 3 * (q1[0] - q2[0]), q2[1] + 2 / 3 * (q1[1] - q2[1])]; s += `${num(c1[0])} ${num(H - c1[1])} ${num(c2[0])} ${num(H - c2[1])} ${num(q2[0])} ${num(H - q2[1])} c `; cur = q2; }
+    else if (g[0] === 'A') { s += arcBez(g[1], g[2], g[3], g[4], g[5], H); cur = segEnd(g, cur); }
+    else if (g[0] === 'Z') s += 'h ';
+  }
+  return s;
+}
+const rg = c => `${num(c[0])} ${num(c[1])} ${num(c[2])}`;
+function pdfPageContent(sc) {
+  const H = sc.H; let o = '';
+  for (const lay of LAYER_ORDER) for (const e of sc.p) {
+    if (e.layer !== lay) continue;
+    if (e.t === 'text') {
+      const sz = e.size, w = textW(e.str, sz); let off = e.anchor === 'middle' ? -w / 2 : (e.anchor === 'end' ? -w : 0);
+      const a = e.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), font = e.bold ? '/F2' : '/F1';
+      o += `q ${rg(e.fill)} rg ${rg(e.fill)} RG\n`;
+      let run = '', runX = off; const flush = () => { if (run) { o += `BT ${font} ${num(sz)} Tf ${num(c)} ${num(s)} ${num(-s)} ${num(c)} ${num(e.x + runX * c)} ${num(H - e.y + runX * s)} Tm (${pdfStr(run)}) Tj ET\n`; run = ''; } };
+      let x = off; run = ''; runX = x;
+      for (const ch of e.str) {
+        if (ch === 'θ') {
+          flush(); const adv = 0.56 * sz, cxl = x + adv / 2, cyl = sz * 0.36, rx = sz * 0.21, ry = sz * 0.37, X0 = e.x + cxl * c - cyl * s, Y0 = H - e.y + cxl * s + cyl * c;
+          o += `${num(sz * 0.075)} w ${num(X0 + rx)} ${num(Y0)} m `; const k = 0.5523;
+          o += `${num(X0 + rx)} ${num(Y0 + k * ry)} ${num(X0 + k * rx)} ${num(Y0 + ry)} ${num(X0)} ${num(Y0 + ry)} c ${num(X0 - k * rx)} ${num(Y0 + ry)} ${num(X0 - rx)} ${num(Y0 + k * ry)} ${num(X0 - rx)} ${num(Y0)} c ${num(X0 - rx)} ${num(Y0 - k * ry)} ${num(X0 - k * rx)} ${num(Y0 - ry)} ${num(X0)} ${num(Y0 - ry)} c ${num(X0 + k * rx)} ${num(Y0 - ry)} ${num(X0 + rx)} ${num(Y0 - k * ry)} ${num(X0 + rx)} ${num(Y0)} c S\n`;
+          o += `${num(X0 - rx)} ${num(Y0)} m ${num(X0 + rx)} ${num(Y0)} l S\n`; x += adv; runX = x;
+        } else { if (!run) runX = x; run += ch; x += cw(ch) * sz / 1000; }
+      }
+      flush(); o += 'Q\n'; continue;
+    }
+    o += 'q ';
+    if (e.t === 'rect') {
+      o += `${num(e.w)} w ${rg(e.col)} RG `; if (e.fill) o += `${rg(e.fill)} rg `;
+      o += `${num(e.x)} ${num(H - e.y - e.h)} ${num(e.wd)} ${num(e.h)} re ${e.fill ? 'B' : 'S'}\n`;
+    } else if (e.t === 'circle') {
+      o += `${num(e.w)} w ${rg(e.col)} RG `; if (e.dash) o += `[${e.dash.map(num).join(' ')}] 0 d `;
+      const k = 0.5523 * e.r, [cx, cy] = e.c, X = cx, Y = H - cy, r = e.r;
+      o += `${num(X + r)} ${num(Y)} m ${num(X + r)} ${num(Y + k)} ${num(X + k)} ${num(Y + r)} ${num(X)} ${num(Y + r)} c ${num(X - k)} ${num(Y + r)} ${num(X - r)} ${num(Y + k)} ${num(X - r)} ${num(Y)} c ${num(X - r)} ${num(Y - k)} ${num(X - k)} ${num(Y - r)} ${num(X)} ${num(Y - r)} c ${num(X + k)} ${num(Y - r)} ${num(X + r)} ${num(Y - k)} ${num(X + r)} ${num(Y)} c S\n`;
+    } else if (e.t === 'poly') {
+      o += `${num(e.w)} w ${rg(e.col)} RG ${rg(e.fill)} rg `; e.pts.forEach((p, i) => o += `${num(p[0])} ${num(H - p[1])} ${i ? 'l' : 'm'} `); o += 'h B\n';
+    } else {
+      o += `${num(e.w)} w ${rg(e.col)} RG `; if (e.dash) o += `[${e.dash.map(num).join(' ')}] 0 d `; o += pdfPath(e.seg, H); o += (e.fill ? 'B' : 'S') + '\n';
+    }
+    o += 'Q\n';
+  }
+  return o;
+}
+function toPDF(scenes) {
+  if (!Array.isArray(scenes)) scenes = [scenes];
+  const objs = []; const add = s => { objs.push(s); return objs.length; };
+  add('<< /Type /Catalog /Pages 2 0 R >>'); add(''); add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'); add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const kids = [];
+  for (const sc of scenes) {
+    const content = pdfPageContent(sc); const cid = add(`<< /Length ${content.length} >>\nstream\n${content}endstream`);
+    const pid = add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 ${sc.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`); kids.push(pid + ' 0 R');
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let out = '%PDF-1.4\n', offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xr = out.length; out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`; for (const o of offs) out += String(o).padStart(10, '0') + ' 00000 n \n';
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const u8 = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u8[i] = out.charCodeAt(i) & 255; return u8;
+}
+
+/* ------------------------------ SVG writer ------------------------------ */
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const hex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+function svgPath(seg) {
+  let s = [], cur = null;
+  for (const g of seg) {
+    if (g[0] === 'M') { s.push(`M${num(g[1][0])} ${num(g[1][1])}`); cur = g[1]; }
+    else if (g[0] === 'L') { s.push(`L${num(g[1][0])} ${num(g[1][1])}`); cur = g[1]; }
+    else if (g[0] === 'Q') { s.push(`Q${num(g[1][0])} ${num(g[1][1])} ${num(g[2][0])} ${num(g[2][1])}`); cur = g[2]; }
+    else if (g[0] === 'A') { const e = segEnd(g), dd = g[5] - g[4]; s.push(`A${num(g[3])} ${num(g[3])} 0 ${Math.abs(dd) > Math.PI ? 1 : 0} ${dd > 0 ? 1 : 0} ${num(e[0])} ${num(e[1])}`); cur = e; }
+    else if (g[0] === 'Z') s.push('Z');
+  }
+  return s.join(' ');
+}
+function toSVG(sc) {
+  const o = ['<?xml version="1.0" encoding="UTF-8"?>', `<svg xmlns="http://www.w3.org/2000/svg" width="612" height="${sc.H}" viewBox="0 0 612 ${sc.H}">`, `<rect width="612" height="${sc.H}" fill="#ffffff"/>`];
+  for (const lay of LAYER_ORDER) {
+    o.push(`<g id="${lay}">`);
+    for (const e of sc.p) {
+      if (e.layer !== lay) continue;
+      if (e.t === 'text') {
+        const tr = e.rot ? ` transform="rotate(${-e.rot} ${num(e.x)} ${num(e.y)})"` : '';
+        o.push(`<text x="${num(e.x)}" y="${num(e.y)}" font-family="Arial, Helvetica, sans-serif"${e.bold ? ' font-weight="bold"' : ''} font-size="${num(e.size)}" text-anchor="${e.anchor}" fill="${hex(e.fill)}"${tr}>${esc(e.str)}</text>`); continue;
+      }
+      const dash = e.dash ? ` stroke-dasharray="${e.dash.map(num).join(' ')}"` : '', st = `stroke="${hex(e.col)}" stroke-width="${num(e.w)}"${dash}`;
+      if (e.t === 'rect') o.push(`<rect x="${num(e.x)}" y="${num(e.y)}" width="${num(e.wd)}" height="${num(e.h)}" fill="${e.fill ? hex(e.fill) : 'none'}" ${st}/>`);
+      else if (e.t === 'circle') o.push(`<circle cx="${num(e.c[0])}" cy="${num(e.c[1])}" r="${num(e.r)}" fill="none" ${st}/>`);
+      else if (e.t === 'poly') o.push(`<path d="M${e.pts.map(p => num(p[0]) + ' ' + num(p[1])).join(' L')} Z" fill="${hex(e.fill)}" ${st}/>`);
+      else o.push(`<path d="${svgPath(e.seg)}" fill="${e.fill ? hex(e.fill) : 'none'}" stroke-linejoin="miter" ${st}/>`);
+    }
+    o.push('</g>');
+  }
+  o.push('</svg>'); return o.join('\n');
+}
+
+/* ------------------------------ DXF writer (R12 ASCII - opens everywhere) ------------------------------ */
+const aci = c => { if (c[0] === 1 && c[1] === 0 && c[2] === 0) return 1; if (c[1] === 1 && c[0] === 0 && c[2] === 0) return 3; if (c[0] > 0.98 && c[1] > 0.8 && c[2] > 0.6) return 40; if (c[0] > 0.3 && c[0] < 0.6) return 8; return 7; };
+const dxfTxt = s => s.replace(/°/g, '%%d').replace(/±/g, '%%p').replace(/Ø/g, '%%c').replace(/½/g, '1/2').replace(/¼/g, '1/4').replace(/—/g, '-');
+function toDXF(sc) {
+  const H = sc.H, X = v => (v * PT).toFixed(4), Yf = v => ((H - v) * PT).toFixed(4), o = [];
+  const g = (code, val) => o.push(String(code), String(val));
+  const LAYERS = { Outline: 7, Hatch: 8, Centerlines: 1, Dimensions: 3, Text: 7, Title: 7, Table: 8 };
+  const dl = a => a.map(v => v * PT);
+  const LT = { CENTER: dl(DASH_C), DASHED: dl(DASH_S) };
+  const lineE = (a, b, layer, col, lt) => { g(0, 'LINE'); g(8, layer); g(62, col); if (lt) g(6, lt); g(10, X(a[0])); g(20, Yf(a[1])); g(30, 0); g(11, X(b[0])); g(21, Yf(b[1])); g(31, 0); };
+  const arcE = (cx, cy, r, a0, a1, layer, col) => { const dd = a1 - a0, s = dd > 0 ? -a1 : -a0, e = dd > 0 ? -a0 : -a1; const nrm = d => ((d * 180 / Math.PI) % 360 + 360) % 360;
+    g(0, 'ARC'); g(8, layer); g(62, col); g(10, X(cx)); g(20, Yf(cy)); g(30, 0); g(40, (r * PT).toFixed(4)); g(50, nrm(s).toFixed(4)); g(51, nrm(e).toFixed(4)); };
+  const polyE = (verts, closed, w, layer, col) => { g(0, 'POLYLINE'); g(8, layer); g(62, col); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(40, (w * PT).toFixed(4)); g(41, (w * PT).toFixed(4)); g(70, closed ? 1 : 0);
+    for (const v of verts) { g(0, 'VERTEX'); g(8, layer); g(10, X(v.x)); g(20, Yf(v.y)); g(30, 0); if (v.b) g(42, v.b.toFixed(6)); } g(0, 'SEQEND'); g(8, layer); };
+  const solidE = (pts, layer, col) => { const q = pts.length === 3 ? [pts[0], pts[1], pts[2], pts[2]] : [pts[0], pts[1], pts[3], pts[2]];
+    g(0, 'SOLID'); g(8, layer); g(62, col); q.forEach((p, i) => { g(10 + i, X(p[0])); g(20 + i, Yf(p[1])); g(30 + i, 0); }); };
+  const textE = (str, x, y, size, rot, al, layer, col) => { g(0, 'TEXT'); g(8, layer); g(62, col); g(10, X(x)); g(20, Yf(y)); g(30, 0); g(40, (size * PT).toFixed(4)); g(1, dxfTxt(str)); if (rot) g(50, rot.toFixed(3));
+    if (al) { g(72, al); g(11, X(x)); g(21, Yf(y)); g(31, 0); } };
+  const thetaE = (x, y, sz, layer, col) => { const cxl = x + 0.28 * sz, cyl = y - sz * 0.36, rx = sz * 0.21, ry = sz * 0.37, v = [];
+    for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; v.push({ x: cxl + rx * Math.cos(a), y: cyl + ry * Math.sin(a) }); } polyE(v, true, sz * 0.075, layer, col); lineE([cxl - rx, cyl], [cxl + rx, cyl], layer, col); };
+  const flatQ = (p0, q1, q2, n = 8) => { const r = []; for (let i = 1; i <= n; i++) { const t = i / n; r.push([(1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * q1[0] + t * t * q2[0], (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * q1[1] + t * t * q2[1]]); } return r; };
+
+  /* header + tables */
+  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$EXTMIN'); g(10, 0); g(20, 0); g(9, '$EXTMAX'); g(10, X(612)); g(20, X(H)); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'TABLES');
+  g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 3);
+  g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 0); g(3, 'Solid line'); g(72, 65); g(73, 0); g(40, 0);
+  for (const [n, p] of Object.entries(LT)) { g(0, 'LTYPE'); g(2, n); g(70, 0); g(3, n); g(72, 65); g(73, p.length); g(40, p.reduce((a, b) => a + b, 0).toFixed(4)); p.forEach((v, i) => g(49, ((i % 2 ? -1 : 1) * v).toFixed(4))); }
+  g(0, 'ENDTAB');
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, Object.keys(LAYERS).length);
+  for (const [n, c] of Object.entries(LAYERS)) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, 'CONTINUOUS'); }
+  g(0, 'ENDTAB');
+  g(0, 'TABLE'); g(2, 'STYLE'); g(70, 1); g(0, 'STYLE'); g(2, 'STANDARD'); g(70, 0); g(40, 0); g(41, 1); g(50, 0); g(71, 0); g(42, 2.5); g(3, 'arial.ttf'); g(4, ''); g(0, 'ENDTAB');
+  g(0, 'ENDSEC'); g(0, 'SECTION'); g(2, 'ENTITIES');
+
+  for (const e of sc.p) {
+    const L = e.layer, col = aci(e.col || BLACK);
+    if (e.t === 'rect') {
+      if (e.fill) solidE([[e.x, e.y], [e.x + e.wd, e.y], [e.x + e.wd, e.y + e.h], [e.x, e.y + e.h]], L, aci(e.fill));
+      polyE([{ x: e.x, y: e.y }, { x: e.x + e.wd, y: e.y }, { x: e.x + e.wd, y: e.y + e.h }, { x: e.x, y: e.y + e.h }], true, L === 'Title' ? 0.75 : 0, L, col);
+    } else if (e.t === 'circle') {
+      if (e.dash) { g(0, 'CIRCLE'); g(8, L); g(62, col); g(6, 'DASHED'); g(10, X(e.c[0])); g(20, Yf(e.c[1])); g(30, 0); g(40, (e.r * PT).toFixed(4)); }
+      else polyE([{ x: e.c[0] - e.r, y: e.c[1], b: 1 }, { x: e.c[0] + e.r, y: e.c[1], b: 1 }], true, e.w, L, col);
+    } else if (e.t === 'poly') solidE(e.pts, L, col);
+    else if (e.t === 'text') {
+      const sz = e.size, w = textW(e.str, sz);
+      if (!e.str.includes('θ')) textE(e.str, e.x, e.y, sz, e.rot, e.anchor === 'middle' ? 1 : (e.anchor === 'end' ? 2 : 0), L, col);
+      else { let x = e.anchor === 'middle' ? e.x - w / 2 : (e.anchor === 'end' ? e.x - w : e.x), run = '', rx = x;
+        for (const ch of e.str) { if (ch === 'θ') { if (run) textE(run, rx, e.y, sz, 0, 0, L, col); run = ''; thetaE(x, e.y, sz, L, col); x += 0.56 * sz; rx = x; } else { if (!run) rx = x; run += ch; x += cw(ch) * sz / 1000; } }
+        if (run) textE(run, rx, e.y, sz, 0, 0, L, col); }
+    } else if (e.t === 'path') {
+      const lt = e.dash ? (e.dash.length === 4 ? 'CENTER' : 'DASHED') : null;
+      if (e.w >= 0.9 && !e.fill) {   // heavy outline -> one polyline with width and true arcs (bulges)
+        const verts = []; let closed = false, cur = null;
+        for (const s of e.seg) {
+          if (s[0] === 'M' || s[0] === 'L') { verts.push({ x: s[1][0], y: s[1][1], b: 0 }); cur = s[1]; }
+          else if (s[0] === 'Q') { for (const p of flatQ(cur, s[1], s[2])) verts.push({ x: p[0], y: p[1], b: 0 }); cur = s[2]; }
+          else if (s[0] === 'A') { verts[verts.length - 1].b = -Math.tan((s[5] - s[4]) / 4); const en = segEnd(s); verts.push({ x: en[0], y: en[1], b: 0 }); cur = en; }
+          else if (s[0] === 'Z') closed = true;
+        }
+        polyE(verts, closed, e.w, L, col);
+      } else {
+        let cur = null;
+        for (const s of e.seg) {
+          if (s[0] === 'M') cur = s[1];
+          else if (s[0] === 'L') { lineE(cur, s[1], L, col, lt); cur = s[1]; }
+          else if (s[0] === 'Q') { let p = cur; for (const q of flatQ(cur, s[1], s[2])) { lineE(p, q, L, col, lt); p = q; } cur = s[2]; }
+          else if (s[0] === 'A') { arcE(s[1], s[2], s[3], s[4], s[5], L, col); cur = segEnd(s); }
+        }
+      }
+    }
+  }
+  g(0, 'ENDSEC'); g(0, 'EOF');
+  return o.join('\r\n') + '\r\n';
+}
+
+/* ------------------------------ ZIP (stored) ------------------------------ */
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const utf8 = s => (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(s) : Uint8Array.from(Buffer.from(s, 'utf8'));
+function makeZip(files) {
+  const parts = [], central = []; let off = 0; const now = new Date();
+  const dt = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(), tm = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const w16 = (a, v) => a.push(v & 255, (v >> 8) & 255), w32 = (a, v) => a.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
+  for (const f of files) {
+    const name = utf8(f.name), data = f.data, crc = crc32(data), h = [];
+    w32(h, 0x04034b50); w16(h, 20); w16(h, 0x0800); w16(h, 0); w16(h, tm); w16(h, dt); w32(h, crc); w32(h, data.length); w32(h, data.length); w16(h, name.length); w16(h, 0);
+    parts.push(Uint8Array.from(h), name, data);
+    const c = []; w32(c, 0x02014b50); w16(c, 20); w16(c, 20); w16(c, 0x0800); w16(c, 0); w16(c, tm); w16(c, dt); w32(c, crc); w32(c, data.length); w32(c, data.length); w16(c, name.length); w16(c, 0); w16(c, 0); w16(c, 0); w16(c, 0); w32(c, 0); w32(c, off);
+    central.push(Uint8Array.from(c), name); off += h.length + name.length + data.length;
+  }
+  let csize = 0; for (const c of central) csize += c.length;
+  const e = []; w32(e, 0x06054b50); w16(e, 0); w16(e, 0); w16(e, files.length); w16(e, files.length); w32(e, csize); w32(e, off); w16(e, 0);
+  const all = [...parts, ...central, Uint8Array.from(e)]; let tot = 0; for (const a of all) tot += a.length;
+  const out = new Uint8Array(tot); let p = 0; for (const a of all) { out.set(a, p); p += a.length; } return out;
+}
+
+const DEFAULT_SETTINGS = { app: 'Piano Series 6A Switch Rivet', material: 'AgCdO12/Cu', surface: 'Silver plating', scale: 'N.T.S.', drawn: '', checked: 'Jakir Hossen', date: '',
+  tolD: '±0.05', tolT: '±0.05', tolL: '±0.05', tolS: '±0.05', told: '+0/-0.01', tolSR: '±0.2', tolTheta: '±2°' };
+if (typeof module !== 'undefined') module.exports = { normalizeRow, buildScene, toPDF, toSVG, toDXF, makeZip, DEFAULT_SETTINGS, srLookup, thetaRule, textW, W_REG };
+
+</script>
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const LS='rivetgen.v1';
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const today=()=>{const d=new Date();return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();};
+const FIELDS=[['app','Application'],['material','Material'],['surface','Surface'],['scale','Scale'],['drawn','Drawn by'],['checked','Checked by'],['date','Date'],
+  ['tolD','Tol. D'],['tolT','Tol. T'],['tolL','Tol. L'],['tolS','Tol. S&frac12; / S&frac14;'],['told','Default tol. d'],['tolSR','Tol. SR'],['tolTheta','Tol. &theta;']];
+const EXAMPLE=[
+ {type:'dome',name:'Metal Strip Rivet',code:'165127',dno:'14',D:'3',T:'0.8',d:'1.5',L:'1.5',S2:'0.2',S4:'0.15',told:'+0/-0.01',SR:'',theta:''},
+ {type:'flat',name:'Terminal Rivet',code:'165126',dno:'13',D:'3',T:'0.8',d:'1.45',L:'2.7',S2:'0.2',S4:'0.15',told:'+0/-0.03',SR:'',theta:''}];
+let settings=Object.assign({},DEFAULT_SETTINGS), rows=[], sel=0, timer=null;
+
+function load(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){ settings=Object.assign(settings,j.settings||{}); rows=j.rows||[]; sel=Math.min(j.sel||0,Math.max(0,rows.length-1)); } }catch(e){} 
+  if(!settings.date) settings.date=today(); if(!rows.length) rows=EXAMPLE.map(r=>Object.assign({},r)); }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify({settings,rows,sel})); }catch(e){} }
+
+function drawSettings(){
+  $('#settings').innerHTML=FIELDS.map(([k,l])=>`<div><label>${l}</label><input data-s="${k}" value="${esc(settings[k]||'')}"></div>`).join('')+
+   `<div><label>&nbsp;</label><button id="bToday">Set date = today</button></div>`;
+  $('#settings').oninput=e=>{const k=e.target.dataset.s; if(k){settings[k]=e.target.value; changed();}};
+  $('#bToday').onclick=()=>{settings.date=today(); drawSettings(); changed();};
+}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const COLS=[['name','text',''],['code','text',''],['dno','text','num'],['D','text','num'],['T','text','num'],['d','text','num'],['L','text','num'],['S2','text','num'],['S4','text','num'],['told','text','num'],['SR','text','num'],['theta','text','num']];
+function drawTable(){
+  const tb=$('#tbl tbody');
+  tb.innerHTML=rows.map((r,i)=>{
+    const P=normalizeRow(r,settings,i);
+    return `<tr data-i="${i}" class="${i===sel?'sel':''} ${P.error?'bad':''}"><td class="n">${i+1}</td>
+     <td><select data-k="type"><option value="dome"${r.type!=='flat'?' selected':''}>Metal strip (curved SR)</option><option value="flat"${r.type==='flat'?' selected':''}>Terminal (flat)</option></select></td>`+
+     COLS.map(([k,t,c])=>`<td class="${c}"><input data-k="${k}" value="${esc(r[k]||'')}" ${k==='SR'?'placeholder="auto"':''}${k==='theta'?'placeholder="auto"':''}${k==='dno'?'placeholder="auto"':''}${k==='name'?'placeholder="(type name)"':''}></td>`).join('')+`</tr>`;
+  }).join('');
+}
+$('#tbl').addEventListener('input',e=>{const tr=e.target.closest('tr'); if(!tr)return; const i=+tr.dataset.i, k=e.target.dataset.k; if(k){rows[i][k]=e.target.value; sel=i; markSel(); changed(true);}});
+$('#tbl').addEventListener('change',e=>{const tr=e.target.closest('tr'); if(!tr)return; const i=+tr.dataset.i,k=e.target.dataset.k; if(k==='type'){rows[i].type=e.target.value; sel=i; changed();}});
+$('#tbl').addEventListener('focusin',e=>{const tr=e.target.closest('tr'); if(tr&&tr.dataset.i!==undefined&&+tr.dataset.i!==sel){sel=+tr.dataset.i; markSel(); preview();}});
+$('#tbl').addEventListener('click',e=>{ if(e.target.classList.contains('n')){sel=+e.target.parentNode.dataset.i; markSel(); preview(); save();}});
+function markSel(){ document.querySelectorAll('#tbl tbody tr').forEach(tr=>tr.classList.toggle('sel',+tr.dataset.i===sel)); }
+function changed(keepFocus){ save(); clearTimeout(timer); timer=setTimeout(()=>{ if(!keepFocus) drawTable(); else document.querySelectorAll('#tbl tbody tr').forEach((tr,i)=>tr.classList.toggle('bad',!!normalizeRow(rows[i],settings,i).error)); preview(); },keepFocus?150:0); }
+
+function params(i){ return normalizeRow(rows[i],settings,i); }
+function preview(){
+  const m=$('#msgs'), pv=$('#prev'); if(!rows.length){m.innerHTML='<div class="err">No rows - click "+ Add row".</div>'; pv.innerHTML=''; return;}
+  const P=params(sel);
+  if(P.error){ m.innerHTML=P.error.map(x=>`<div class="err">Row ${sel+1}: ${x}</div>`).join(''); pv.innerHTML=''; return; }
+  m.innerHTML=`<div class="msg ok">Row ${sel+1}: <b>${esc(P.name)}</b> &middot; ${esc(P.code)||'(no item code)'} &middot; &theta; = ${P.theta}&deg;${P.type==='dome'?' &middot; SR '+esc(P.SRtxt)+' mm':''}</div>`+P.warn.map(x=>`<div class="warn">${esc(x)}</div>`).join('');
+  pv.innerHTML=toSVG(buildScene(P)).replace(/^<\?xml[^>]*>\s*/,'').replace(/width="612" height="\d+"/,'');
+}
+
+/* ---------- downloads ---------- */
+function dl(name,data,mime){ const b=new Blob([data],{type:mime}), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+function one(kind){ const P=params(sel); if(P.error){alert('Row '+(sel+1)+': '+P.error.join('; ')); return;} const sc=buildScene(P);
+  if(kind==='pdf') dl(P.fileBase+'.pdf',toPDF(sc),'application/pdf'); else if(kind==='dxf') dl(P.fileBase+'.dxf',toDXF(sc),'application/dxf'); else dl(P.fileBase+'.svg',toSVG(sc),'image/svg+xml'); }
+function validRows(){ const out=[]; rows.forEach((r,i)=>{const P=normalizeRow(r,settings,i); if(!P.error) out.push(P);}); return out; }
+function uniqueNames(list){ const seen={}; return list.map(P=>{ let b=P.fileBase; if(seen[b]){seen[b]++; b+='_'+seen[b];} else seen[b]=1; return b;}); }
+$('#dPdf').onclick=()=>one('pdf'); $('#dDxf').onclick=()=>one('dxf'); $('#dSvg').onclick=()=>one('svg');
+$('#dZip').onclick=()=>{ const L=validRows(); if(!L.length){alert('No valid rows.');return;} const names=uniqueNames(L), files=[], u8=s=>new TextEncoder().encode(s);
+  L.forEach((P,i)=>{const sc=buildScene(P); if($('#fPdf').checked) files.push({name:names[i]+'.pdf',data:toPDF(sc)}); if($('#fDxf').checked) files.push({name:names[i]+'.dxf',data:u8(toDXF(sc))}); if($('#fSvg').checked) files.push({name:names[i]+'.svg',data:u8(toSVG(sc))});});
+  if(!files.length){alert('Tick at least one format.');return;} dl('rivet_drawings.zip',makeZip(files),'application/zip'); };
+$('#dPdfAll').onclick=()=>{ const L=validRows(); if(!L.length){alert('No valid rows.');return;} dl('rivet_drawings_all.pdf',toPDF(L.map(P=>buildScene(P))),'application/pdf'); };
+
+/* ---------- row buttons ---------- */
+const blank=()=>{const l=rows[rows.length-1]||{}; return {type:l.type||'dome',name:'',code:'',dno:'',D:l.D||'',T:l.T||'',d:'',L:'',S2:'',S4:'',told:l.told||'',SR:'',theta:''};};
+$('#bAdd').onclick=()=>{rows.push(blank()); sel=rows.length-1; drawTable(); preview(); save();};
+$('#bDup').onclick=()=>{ if(!rows.length)return; const r=Object.assign({},rows[sel]); r.code=''; r.dno=''; rows.splice(sel+1,0,r); sel++; drawTable(); preview(); save(); };
+$('#bDel').onclick=()=>{ if(!rows.length)return; rows.splice(sel,1); sel=Math.max(0,Math.min(sel,rows.length-1)); drawTable(); preview(); save(); };
+$('#bClear').onclick=()=>{ if(confirm('Delete ALL rows?')){rows=[]; sel=0; drawTable(); preview(); save();} };
+
+/* ---------- paste / csv ---------- */
+const typeOf=s=>/term|flat/i.test(s)?'flat':'dome';
+function splitLine(l,sep){ if(sep==='\t') return l.split('\t'); const o=[]; let c='',q=false; for(const ch of l){ if(ch==='"') q=!q; else if(ch===sep&&!q){o.push(c);c='';} else c+=ch; } o.push(c); return o; }
+function parseText(text){
+  const lines=text.replace(/\r/g,'').split('\n').filter(l=>l.trim()); if(!lines.length) return [];
+  const sep=lines[0].includes('\t')?'\t':(lines[0].includes(';')&&!lines[0].includes(',')?';':','); const tab=lines.map(l=>splitLine(l,sep).map(x=>x.trim()));
+  const ORDER=['type','name','code','D','T','d','L','S2','S4','told','dno']; let map=ORDER.slice(), start=0;
+  const first=tab[0], isNum=x=>x!==''&&!isNaN(parseFloat(x.replace(',','.')));
+  if(first.filter(isNum).length<3){ // header present
+    start=1; map=first.map(h=>{ const t=h.trim(), l=t.toLowerCase().replace(/[\s_.()]/g,'');
+      if(t==='D')return 'D'; if(t==='d')return 'd'; if(t==='T'||l==='t')return 'T'; if(t==='L'||l==='l')return 'L';
+      if(/^s(1\/2|½|2|half|mid)/.test(l)) return 'S2'; if(/^s(1\/4|¼|4|quarter)/.test(l)) return 'S4';
+      if(/type|kind/.test(l))return 'type'; if(/item|code/.test(l))return 'code'; if(/name/.test(l))return 'name'; if(/drawingno|dwgno|^no$|dno/.test(l))return 'dno';
+      if(/dtol|tolerance|told/.test(l))return 'told'; if(/^sr|radius/.test(l))return 'SR'; if(/theta|angle|θ/.test(l))return 'theta'; if(l==='head'||/headdia/.test(l)) return 'D';
+      return null; }); }
+  return tab.slice(start).map(c=>{ const r={type:'dome',name:'',code:'',dno:'',D:'',T:'',d:'',L:'',S2:'',S4:'',told:'',SR:'',theta:''}; map.forEach((k,i)=>{ if(k&&c[i]!==undefined) r[k]=c[i]; });
+    r.type=typeOf((r.type||'')+' '+(r.name||'')); r.name=r.name; ['D','T','d','L','S2','S4'].forEach(k=>r[k]=String(r[k]).replace(',','.')); return r; })
+    .filter(r=>r.code||r.D||r.name);
+}
+$('#bPaste').onclick=()=>{ const b=$('#pastebox'); b.style.display=b.style.display==='block'?'none':'block'; };
+$('#bPasteX').onclick=()=>{$('#pastebox').style.display='none';};
+$('#bPasteOk').onclick=()=>{ const n=parseText($('#pasteTa').value); if(!n.length){$('#pasteMsg').textContent='Nothing recognised.';return;}
+  if(rows.length===1&&!rows[0].code&&!rows[0].D) rows=[]; rows.push(...n); sel=rows.length-n.length; $('#pasteTa').value=''; $('#pasteMsg').textContent=''; $('#pastebox').style.display='none'; drawTable(); preview(); save(); };
+$('#bCsvIn').onclick=()=>$('#fCsv').click();
+$('#fCsv').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const rd=new FileReader(); rd.onload=()=>{ const n=parseText(String(rd.result)); if(n.length){rows.push(...n); sel=rows.length-n.length; drawTable(); preview(); save();} else alert('No rows recognised in that file.'); }; rd.readAsText(f); e.target.value=''; };
+$('#bCsvOut').onclick=()=>{ const H=['Type','Name','Item Code','Drawing No','D','T','d','L','S1/2','S1/4','d tol','SR','theta'];
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const lines=[H.map(q).join(',')];
+  rows.forEach(r=>lines.push([r.type==='flat'?'terminal':'metal',r.name,r.code,r.dno,r.D,r.T,r.d,r.L,r.S2,r.S4,r.told,r.SR,r.theta].map(q).join(',')));
+  dl('rivet_data.csv','\ufeff'+lines.join('\r\n'),'text/csv'); };
+
+load(); drawSettings(); drawTable(); preview(); save();
+})();
+</script>
+</body>
+</html>
